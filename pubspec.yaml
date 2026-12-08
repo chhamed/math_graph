@@ -34,7 +34,7 @@ screenshots:
     path: screenshots/asymptotes.png
   - description: Area under a curve
     path: screenshots/area.png
-  - description: Vectors
+  - description: Vectors u, v and their sum u + v
     path: screenshots/vectors.png
   - description: Number lines with intervals and rays
     path: screenshots/number_lines.png
