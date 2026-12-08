@@ -491,7 +491,7 @@ class GraphPainter extends CustomPainter {
       ..drawCircle(
         center,
         point.radius,
-        Paint()..color = point.open ? style.backgroundColor : color,
+        Paint()..color = point.open ? style.haloColor : color,
       )
       ..drawCircle(
         center,
@@ -585,7 +585,7 @@ class GraphPainter extends CustomPainter {
           (anchor + offset & painter.size).inflate(2),
           const Radius.circular(3),
         ),
-        Paint()..color = this.style.backgroundColor.withValues(alpha: 0.85),
+        Paint()..color = this.style.haloColor.withValues(alpha: 0.85),
       );
     }
     if (halo) {
@@ -597,7 +597,7 @@ class GraphPainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = 3
               ..strokeJoin = StrokeJoin.round
-              ..color = this.style.backgroundColor,
+              ..color = this.style.haloColor,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -609,16 +609,16 @@ class GraphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GraphPainter old) =>
-      old.viewport != viewport ||
-      !identical(old.elements, elements) ||
-      old.style != style ||
-      old.xLabel != xLabel ||
-      old.yLabel != yLabel ||
-      old.xStep != xStep ||
-      old.yStep != yStep ||
-      !identical(old.xTicks, xTicks) ||
-      !identical(old.yTicks, yTicks);
+  bool shouldRepaint(GraphPainter oldDelegate) =>
+      oldDelegate.viewport != viewport ||
+      !identical(oldDelegate.elements, elements) ||
+      oldDelegate.style != style ||
+      oldDelegate.xLabel != xLabel ||
+      oldDelegate.yLabel != yLabel ||
+      oldDelegate.xStep != xStep ||
+      oldDelegate.yStep != yStep ||
+      !identical(oldDelegate.xTicks, xTicks) ||
+      !identical(oldDelegate.yTicks, yTicks);
 }
 
 /// Which point of the label's box sits on the anchor: [top] means the

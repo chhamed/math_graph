@@ -7,3 +7,4 @@
 * Equal scale, automatic grid steps, light and dark mode, screen reader descriptions.
 * `NumberLine` with points, intervals and rays.
 * `MathExpression`: a zero-dependency formula parser with parameters.
+* `MathGraphTheme` to style every graph below it. Colors follow light and dark mode from the surrounding text color; the package uses only `package:flutter/widgets.dart`.

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'style.dart';
 import 'viewport.dart';
@@ -309,7 +309,7 @@ class NumberLinePainter extends CustomPainter {
       ..drawCircle(
         center,
         6,
-        Paint()..color = filled ? color : style.backgroundColor,
+        Paint()..color = filled ? color : style.haloColor,
       )
       ..drawCircle(
         center,
@@ -330,12 +330,12 @@ class NumberLinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(NumberLinePainter old) =>
-      old.min != min ||
-      old.max != max ||
-      old.step != step ||
-      !identical(old.points, points) ||
-      !identical(old.intervals, intervals) ||
-      old.style != style ||
-      old.labelsAbove != labelsAbove;
+  bool shouldRepaint(NumberLinePainter oldDelegate) =>
+      oldDelegate.min != min ||
+      oldDelegate.max != max ||
+      oldDelegate.step != step ||
+      !identical(oldDelegate.points, points) ||
+      !identical(oldDelegate.intervals, intervals) ||
+      oldDelegate.style != style ||
+      oldDelegate.labelsAbove != labelsAbove;
 }

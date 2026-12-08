@@ -28,5 +28,9 @@ jobs:
       - name: Check formatting
         if: matrix.version == ''
         run: dart format --output=none --set-exit-if-changed lib test
-      - run: flutter analyze
+      - name: Analyze the package
+        run: flutter analyze lib test
+      - name: Analyze the example
+        working-directory: example
+        run: flutter analyze --no-fatal-infos
       - run: flutter test

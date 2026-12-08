@@ -29,7 +29,7 @@ Made for education apps, calculators and anything that needs to show **math**, n
 - 📏 **Number lines** with intervals, open and closed endpoints, and rays.
 - 🌗 **Light and dark mode** out of the box, with every color customizable.
 - ♿ **Accessible**: each graph describes itself to screen readers.
-- 📦 **Zero dependencies** and no WebView: pure Flutter painting on Android, iOS, web, macOS, Windows and Linux.
+- 📦 **Zero dependencies**, no WebView and no Material dependency: pure Flutter painting on Android, iOS, web, macOS, Windows and Linux.
 
 ## Installation
 
@@ -196,7 +196,7 @@ MathExpression.tryParse('2 +'); // null instead of an exception
 
 ## Styling
 
-Every color and text style comes from your `Theme` by default. Override any of them:
+Graphs follow your app's light or dark mode automatically: they take their colors from the surrounding text color, which Material and Cupertino apps set from their theme. Override any value per graph:
 
 ```dart
 MathGraph(
@@ -210,6 +210,17 @@ MathGraph(
   elements: [...],
 )
 ```
+
+Or style every graph on a page at once with `MathGraphTheme`:
+
+```dart
+MathGraphTheme(
+  style: MathGraphStyle(palette: [Theme.of(context).colorScheme.primary]),
+  child: const MyLessonPage(),
+)
+```
+
+The package uses only Flutter's core widgets library: it does not depend on Material, so it works in any Flutter app.
 
 ## Contributing
 

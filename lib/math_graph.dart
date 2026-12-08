@@ -9,5 +9,5 @@ export 'src/expression.dart' show MathExpression;
 export 'src/math_graph.dart' show MathGraph;
 export 'src/number_line.dart'
     show NumberLine, NumberLineInterval, NumberLinePoint;
-export 'src/style.dart' show MathGraphStyle, ResolvedGraphStyle;
+export 'src/style.dart' show MathGraphStyle, MathGraphTheme, ResolvedGraphStyle;
 export 'src/viewport.dart' show GraphViewport, formatGraphNumber, niceStep;

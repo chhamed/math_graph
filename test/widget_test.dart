@@ -1,14 +1,34 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:math_graph/math_graph.dart';
 
-Widget app(Widget child, {ThemeData? theme}) => MaterialApp(
-      theme: theme,
-      home: Scaffold(
-        body: Center(child: SizedBox(width: 400, child: child)),
+const _lightInk = Color(0xFF1C1B1F);
+const _darkInk = Color(0xFFE6E1E5);
+
+/// A minimal app without Material: text color decides light or dark.
+Widget app(Widget child, {Color ink = _lightInk}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(size: Size(800, 600)),
+        child: DefaultTextStyle(
+          style: TextStyle(color: ink, fontSize: 14),
+          child: Center(child: SizedBox(width: 400, child: child)),
+        ),
       ),
     );
+
+ResolvedGraphStyle resolvedStyleOf(WidgetTester tester) {
+  final painter = tester
+      .widgetList<CustomPaint>(find.descendant(
+        of: find.byType(MathGraph),
+        matching: find.byType(CustomPaint),
+      ))
+      .map((p) => p.painter)
+      .whereType<CustomPainter>()
+      .first as dynamic;
+  return painter.style as ResolvedGraphStyle;
+}
 
 void main() {
   testWidgets('draws every kind of element without errors', (tester) async {
@@ -17,7 +37,8 @@ void main() {
       elements: [
         FunctionPlot('x^2 - 4', label: 'parabola'),
         FunctionPlot('1/x', dashed: true),
-        FunctionPlot.fn((x) => -x, label: 'line', color: Colors.green),
+        FunctionPlot.fn((x) => -x,
+            label: 'line', color: const Color(0xFF00AA00)),
         ShadedArea('x^2 - 4', from: -2, to: 2),
         ShadedArea.fn((x) => 1, from: 1, to: 3, lower: (x) => -1),
         const PolylinePlot([Offset(-4, -4), Offset(0, 1), Offset(4, -4)]),
@@ -72,9 +93,41 @@ void main() {
           BarMark(x: 3, height: 0.4),
         ],
       ),
-      theme: ThemeData.dark(),
+      ink: _darkInk,
     ));
     expect(tester.takeException(), isNull);
+    final style = resolvedStyleOf(tester);
+    expect(style.palette, MathGraphStyle.defaultPalette(dark: true));
+    expect(style.axisColor, _darkInk);
+  });
+
+  testWidgets('MathGraphTheme styles graphs below it, the graph style wins',
+      (tester) async {
+    const teal = Color(0xFF009688);
+    const orange = Color(0xFFFF9800);
+    await tester.pumpWidget(app(const MathGraphTheme(
+      style: MathGraphStyle(palette: [teal], strokeWidth: 4, showGrid: false),
+      child: MathGraph(
+        viewport: GraphViewport.symmetric(5),
+        style: MathGraphStyle(palette: [orange]),
+      ),
+    )));
+    final style = resolvedStyleOf(tester);
+    expect(style.palette, [orange]);
+    expect(style.strokeWidth, 4);
+    expect(style.showGrid, isFalse);
+  });
+
+  testWidgets('light text gives the light palette and default values',
+      (tester) async {
+    await tester.pumpWidget(app(const MathGraph(
+      viewport: GraphViewport.symmetric(5),
+    )));
+    final style = resolvedStyleOf(tester);
+    expect(style.palette, MathGraphStyle.defaultPalette(dark: false));
+    expect(style.strokeWidth, 2.5);
+    expect(style.backgroundColor, isNull);
+    expect(style.haloColor, const Color(0xFFFFFFFF));
   });
 
   testWidgets('equalScale keeps one unit the same length on both axes',

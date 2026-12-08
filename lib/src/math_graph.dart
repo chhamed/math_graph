@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'controller.dart';
 import 'elements.dart';
@@ -386,6 +386,6 @@ class _SwatchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SwatchPainter old) =>
-      old.color != color || old.dashed != dashed;
+  bool shouldRepaint(_SwatchPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.dashed != dashed;
 }
