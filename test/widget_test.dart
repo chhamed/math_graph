@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,21 @@ Widget app(Widget child, {Color ink = _lightInk}) => Directionality(
         ),
       ),
     );
+
+/// The screen position of the graph point (0, 0) when the viewport is
+/// symmetric: the middle of the plot, inside the axis margins.
+Offset plotCenter(WidgetTester tester) {
+  final paint = tester.getRect(find
+      .descendant(
+        of: find.byType(MathGraph),
+        matching: find.byType(CustomPaint),
+      )
+      .first);
+  return Offset(
+    paint.left + 34 + (paint.width - 50) / 2,
+    paint.top + 12 + (paint.height - 34) / 2,
+  );
+}
 
 ResolvedGraphStyle resolvedStyleOf(WidgetTester tester) {
   final painter = tester
@@ -281,5 +298,135 @@ void main() {
 
   test('an invalid formula fails when the element is created', () {
     expect(() => FunctionPlot('x^^2'), throwsFormatException);
+  });
+
+  group('new elements', () {
+    testWidgets('draw without errors and are described', (tester) async {
+      await tester.pumpWidget(app(MathGraph(
+        viewport: const GraphViewport.symmetric(4),
+        elements: [
+          ParametricPlot('3cos(t)', '2sin(t)', label: 'ellipse'),
+          PolarPlot('1 + cos(θ)', label: 'cardioid'),
+          PolarPlot.fn((t) => 1 / math.cos(t)),
+          FunctionPlot('x^2'),
+          TangentLine('x^2', at: 1, label: 'T'),
+          TangentLine('sqrt(x)', at: -1),
+          RiemannSum('x^2', from: 0, to: 2, count: 4),
+          const GraphText(Offset(-2, 3), 'Region A'),
+        ],
+      )));
+      expect(tester.takeException(), isNull);
+      expect(find.text('ellipse'), findsOneWidget);
+      expect(find.text('cardioid'), findsOneWidget);
+      final label = tester
+          .getSemantics(find.byType(CustomPaint).first)
+          .getSemanticsData()
+          .label;
+      expect(label, contains('x = 3cos(t), y = 2sin(t)'));
+      expect(label, contains('r = 1 + cos(θ)'));
+      expect(label, contains('tangent at x = 1 with slope 2'));
+      expect(label, contains('4 strips from x = 0 to 2'));
+      expect(label, contains('Region A'));
+    });
+
+    test('tangent slope and point', () {
+      final t = TangentLine('x^2 + 1', at: 2);
+      expect(t.point, const Offset(2, 5));
+      expect(t.slope, closeTo(4, 1e-4));
+    });
+
+    test('Riemann sums', () {
+      RiemannSum sum(RiemannRule rule) =>
+          RiemannSum('x^2', from: 0, to: 2, count: 4, rule: rule);
+      // Strips of width 0.5 at 0, 0.5, 1, 1.5.
+      expect(sum(RiemannRule.left).value, closeTo(1.75, 1e-12));
+      expect(sum(RiemannRule.right).value, closeTo(3.75, 1e-12));
+      expect(sum(RiemannRule.midpoint).value, closeTo(2.625, 1e-12));
+      expect(sum(RiemannRule.trapezoid).value, closeTo(2.75, 1e-12));
+      expect(
+        RiemannSum('x^2',
+                from: 0, to: 2, count: 2000, rule: RiemannRule.midpoint)
+            .value,
+        closeTo(8 / 3, 1e-6),
+      );
+    });
+
+    test('parametric and polar formulas use t and θ', () {
+      final p = ParametricPlot('cos(t)', 'sin(t)');
+      expect(p.x(0), 1);
+      expect(p.y(math.pi / 2), closeTo(1, 1e-12));
+      expect(PolarPlot('2θ').radius(1), 2);
+      expect(() => ParametricPlot('x', 't'), throwsFormatException);
+    });
+  });
+
+  group('trace', () {
+    Widget graph({bool trace = true}) => app(MathGraph(
+          viewport: const GraphViewport.symmetric(5),
+          trace: trace,
+          elements: [FunctionPlot('x^2 - 4')],
+        ));
+
+    Finder painted() => find.descendant(
+          of: find.byType(MathGraph),
+          matching: find.byType(CustomPaint),
+        );
+
+    bool tracing(WidgetTester tester) => tester
+        .widgetList<CustomPaint>(painted())
+        .any((p) => p.foregroundPainter != null);
+
+    testWidgets('follows a hovering mouse', (tester) async {
+      await tester.pumpWidget(graph());
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(plotCenter(tester));
+      await tester.pump();
+      expect(tracing(tester), isTrue);
+      final x = (tester
+              .widgetList<CustomPaint>(painted())
+              .firstWhere((p) => p.foregroundPainter != null)
+              .foregroundPainter as dynamic)
+          .x as double;
+      expect(x, closeTo(0, 1e-6));
+      await mouse.moveTo(const Offset(1, 1));
+      await tester.pump();
+      expect(tracing(tester), isFalse);
+    });
+
+    testWidgets('long press traces on touch', (tester) async {
+      await tester.pumpWidget(graph());
+      final center = tester.getCenter(find.byType(MathGraph));
+      final finger = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tracing(tester), isTrue);
+      await finger.up();
+      await tester.pump();
+      expect(tracing(tester), isFalse);
+    });
+
+    testWidgets('is off by default', (tester) async {
+      await tester.pumpWidget(graph(trace: false));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byType(MathGraph)));
+      await tester.pump();
+      expect(tracing(tester), isFalse);
+    });
+  });
+
+  testWidgets('onTap reports graph coordinates', (tester) async {
+    Offset? tapped;
+    await tester.pumpWidget(app(MathGraph(
+      viewport: const GraphViewport.symmetric(5),
+      onTap: (p) => tapped = p,
+    )));
+    await tester.tapAt(plotCenter(tester));
+    await tester.pump();
+    expect(tapped, isNotNull);
+    expect(tapped!.dx, closeTo(0, 1e-6));
+    expect(tapped!.dy, closeTo(0, 1e-6));
   });
 }

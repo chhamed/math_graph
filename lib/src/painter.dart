@@ -10,22 +10,30 @@ import 'viewport.dart';
 const EdgeInsets graphInsets = EdgeInsets.fromLTRB(34, 12, 16, 22);
 
 /// The color of each element in [elements]: its own, or one from
-/// [palette]. Curves and polylines take successive palette colors; other
-/// elements take the first, and guides take [guideColor].
+/// [palette]. Curves, polylines and tangents take successive palette
+/// colors; other elements take the first, guides take [guideColor] and
+/// text takes [textColor].
 List<Color> elementColors(
   List<GraphElement> elements,
   List<Color> palette, {
   required Color guideColor,
+  required Color textColor,
 }) {
   var series = 0;
   Color next() => palette[series++ % palette.length];
   return [
     for (final element in elements)
       switch (element) {
-        FunctionPlot(:final color) => color ?? next(),
-        PolylinePlot(:final color) => color ?? next(),
+        FunctionPlot(:final color) ||
+        ParametricPlot(:final color) ||
+        PolarPlot(:final color) ||
+        TangentLine(:final color) ||
+        PolylinePlot(:final color) =>
+          color ?? next(),
         GuideLine(:final color) => color ?? guideColor,
+        GraphText(:final color) => color ?? textColor,
         PointMarker(:final color) ||
+        RiemannSum(:final color) ||
         ShadedArea(:final color) ||
         PolygonArea(:final color) ||
         VectorArrow(:final color) ||
@@ -72,6 +80,7 @@ class GraphPainter extends CustomPainter {
       elements,
       style.palette,
       guideColor: style.guideColor,
+      textColor: style.axisColor,
     );
     // Labels are painted after everything else, with a halo, so a curve
     // never hides a number.
@@ -87,7 +96,6 @@ class GraphPainter extends CustomPainter {
     final originInside =
         !hasBars && v.xMin < 0 && v.xMax > 0 && v.yMin < 0 && v.yMax > 0;
 
-    // Grid and tick numbers.
     final xs = effectiveStep(xStep, v.width, plot.width);
     final ys = effectiveStep(yStep, v.height, plot.height);
     final gridPaint = Paint()
@@ -230,6 +238,8 @@ class GraphPainter extends CustomPainter {
                 ..style = PaintingStyle.stroke
                 ..strokeWidth = 1.2,
             );
+        case RiemannSum():
+          _paintRiemann(canvas, element, color, px, py);
         case BarMark(:final x, :final height, :final width):
           final rect = Rect.fromLTRB(
             px(x - width / 2),
@@ -252,7 +262,6 @@ class GraphPainter extends CustomPainter {
     }
     canvas.restore();
 
-    // Axes and their names.
     canvas
       ..drawLine(
         Offset(plot.left, xAxisY),
@@ -283,7 +292,6 @@ class GraphPainter extends CustomPainter {
       _Align.left,
     );
 
-    // Lines, curves and arrows.
     canvas.save();
     canvas.clipRect(plot.inflate(1));
     for (final (i, element) in elements.indexed) {
@@ -346,6 +354,36 @@ class GraphPainter extends CustomPainter {
             element.dashed ? dashPath(path) : path,
             _stroke(color, element.strokeWidth ?? style.strokeWidth),
           );
+        case ParametricPlot(:final x, :final y, :final from, :final to):
+          final path = plotParametricPath(x, y, from, to, at: at, viewport: v);
+          canvas.drawPath(
+            element.dashed ? dashPath(path) : path,
+            _stroke(color, element.strokeWidth ?? style.strokeWidth),
+          );
+        case PolarPlot(:final radius, :final from, :final to):
+          final path = plotParametricPath(
+            (t) => radius(t) * math.cos(t),
+            (t) => radius(t) * math.sin(t),
+            from,
+            to,
+            at: at,
+            viewport: v,
+          );
+          canvas.drawPath(
+            element.dashed ? dashPath(path) : path,
+            _stroke(color, element.strokeWidth ?? style.strokeWidth),
+          );
+        case TangentLine():
+          final p = element.point;
+          final m = element.slope;
+          if (!p.dx.isFinite || !p.dy.isFinite || !m.isFinite) break;
+          final path = Path()
+            ..moveTo(px(v.xMin), py(p.dy + m * (v.xMin - p.dx)))
+            ..lineTo(px(v.xMax), py(p.dy + m * (v.xMax - p.dx)));
+          canvas.drawPath(
+            element.dashed ? dashPath(path) : path,
+            _stroke(color, 1.8),
+          );
         case PolylinePlot(:final points):
           if (points.length < 2) break;
           final path = Path()
@@ -365,14 +403,69 @@ class GraphPainter extends CustomPainter {
       paintLabel();
     }
 
-    // Points, on top.
     for (final (i, element) in elements.indexed) {
       switch (element) {
         case PointMarker():
           _paintPoint(canvas, element, colors[i], at, plot, labelStyle);
+        case TangentLine(:final showPoint, :final label):
+          final p = element.point;
+          if (!showPoint || !p.dx.isFinite || !p.dy.isFinite) break;
+          _paintPoint(
+            canvas,
+            PointMarker(p, label: label, radius: 4.5),
+            colors[i],
+            at,
+            plot,
+            labelStyle,
+          );
+        case GraphText(:final position, :final text, :final labelPosition):
+          final anchor = at(position);
+          if (!plot.inflate(4).contains(anchor)) break;
+          final (offset, align) = _placement(labelPosition);
+          _text(
+            canvas,
+            text,
+            anchor + offset,
+            labelStyle.copyWith(color: colors[i]).merge(element.style),
+            align,
+            halo: true,
+          );
         default:
           break;
       }
+    }
+  }
+
+  void _paintRiemann(
+    Canvas canvas,
+    RiemannSum sum,
+    Color color,
+    double Function(double) px,
+    double Function(double) py,
+  ) {
+    final fill = Paint()..color = color.withValues(alpha: sum.opacity);
+    final outline = Paint()
+      ..color = color.withValues(alpha: 0.75)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final lo = viewport.yMin - viewport.height;
+    final hi = viewport.yMax + viewport.height;
+    for (var i = 0; i < sum.count; i++) {
+      final a = sum.from + i * sum.stripWidth;
+      final b = a + sum.stripWidth;
+      if (b < viewport.xMin || a > viewport.xMax) continue;
+      final (l, r) = sum.heights(i);
+      if (!l.isFinite || !r.isFinite) continue;
+      final path = Path()
+        ..addPolygon([
+          Offset(px(a), py(0)),
+          Offset(px(a), py(l.clamp(lo, hi))),
+          Offset(px(b), py(r.clamp(lo, hi))),
+          Offset(px(b), py(0)),
+        ], true);
+      canvas
+        ..drawPath(path, fill)
+        ..drawPath(path, outline);
     }
   }
 
@@ -712,6 +805,45 @@ Path plotFunctionPath(
   return path;
 }
 
+/// The path of the point ([x](t), [y](t)) for t over [from]–[to].
+///
+/// The path breaks where the point is undefined or jumps across the view.
+Path plotParametricPath(
+  double Function(double t) x,
+  double Function(double t) y,
+  double from,
+  double to, {
+  required Offset Function(Offset) at,
+  required GraphViewport viewport,
+  int samples = 1000,
+}) {
+  final v = viewport;
+  final path = Path();
+  Offset? previous;
+  for (var i = 0; i <= samples; i++) {
+    final t = from + (to - from) * i / samples;
+    final p = Offset(x(t), y(t));
+    if (!p.dx.isFinite || !p.dy.isFinite) {
+      previous = null;
+      continue;
+    }
+    final clamped = Offset(
+      p.dx.clamp(v.xMin - 10 * v.width, v.xMax + 10 * v.width),
+      p.dy.clamp(v.yMin - 10 * v.height, v.yMax + 10 * v.height),
+    );
+    final point = at(clamped);
+    if (previous == null ||
+        (p.dx - previous.dx).abs() > 3 * v.width ||
+        (p.dy - previous.dy).abs() > 3 * v.height) {
+      path.moveTo(point.dx, point.dy);
+    } else {
+      path.lineTo(point.dx, point.dy);
+    }
+    previous = p;
+  }
+  return path;
+}
+
 /// [path] cut into dashes.
 Path dashPath(Path path, {double dash = 6, double gap = 4}) {
   final dashed = Path();
@@ -726,4 +858,106 @@ Path dashPath(Path path, {double dash = 6, double gap = 4}) {
     }
   }
   return dashed;
+}
+
+/// Draws the trace of a `MathGraph`: a line at [x], a dot on each plot and
+/// a box with their values.
+class TracePainter extends CustomPainter {
+  TracePainter({
+    required this.viewport,
+    required this.x,
+    required this.plots,
+    required this.style,
+  });
+
+  final GraphViewport viewport;
+  final double x;
+  final List<({FunctionPlot plot, Color color})> plots;
+  final ResolvedGraphStyle style;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final plot = graphInsets.deflateRect(Offset.zero & size);
+    final v = viewport;
+    if (plot.isEmpty || x < v.xMin || x > v.xMax) return;
+    double px(double x) => plot.left + (x - v.xMin) / v.width * plot.width;
+    double py(double y) => plot.bottom - (y - v.yMin) / v.height * plot.height;
+    final lineX = px(x);
+    canvas.drawPath(
+      dashPath(
+        Path()
+          ..moveTo(lineX, plot.top)
+          ..lineTo(lineX, plot.bottom),
+        dash: 4,
+        gap: 3,
+      ),
+      Paint()
+        ..color = style.guideColor
+        ..strokeWidth = 1
+        ..style = PaintingStyle.stroke,
+    );
+
+    final xStep = niceStep(v.width) / 50;
+    final yStep = niceStep(v.height) / 50;
+    final rows = <(String, Color)>[
+      ('x = ${formatGraphNumber(x, step: xStep)}', style.axisColor)
+    ];
+    for (final (:plot, :color) in plots) {
+      if (x < (plot.from ?? x) || x > (plot.to ?? x)) continue;
+      final y = plot.function(x);
+      if (!y.isFinite) continue;
+      rows.add(('y = ${formatGraphNumber(y, step: yStep)}', color));
+      if (y < v.yMin || y > v.yMax) continue;
+      final dot = Offset(lineX, py(y));
+      canvas
+        ..drawCircle(dot, 6, Paint()..color = style.haloColor)
+        ..drawCircle(dot, 4.5, Paint()..color = color);
+    }
+
+    final painters = [
+      for (final (text, color) in rows)
+        TextPainter(
+          text: TextSpan(
+            text: text,
+            style: style.tickLabelStyle.copyWith(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+    ];
+    const pad = 6.0, gap = 2.0;
+    final width = painters.fold(0.0, (w, p) => math.max(w, p.width)) + 2 * pad;
+    final height = painters.fold(0.0, (h, p) => h + p.height) +
+        gap * (painters.length - 1) +
+        2 * pad;
+    var left = lineX + 8;
+    if (left + width > plot.right) left = lineX - 8 - width;
+    final box = Rect.fromLTWH(left, plot.top + 4, width, height);
+    final rrect = RRect.fromRectAndRadius(box, const Radius.circular(6));
+    canvas
+      ..drawRRect(
+          rrect, Paint()..color = style.haloColor.withValues(alpha: 0.92))
+      ..drawRRect(
+        rrect,
+        Paint()
+          ..color = style.borderColor
+          ..style = PaintingStyle.stroke,
+      );
+    var top = box.top + pad;
+    for (final p in painters) {
+      p.paint(canvas, Offset(box.left + pad, top));
+      top += p.height + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(TracePainter oldDelegate) =>
+      oldDelegate.x != x ||
+      oldDelegate.viewport != viewport ||
+      oldDelegate.style != style ||
+      !identical(oldDelegate.plots, plots);
 }

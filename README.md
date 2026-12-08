@@ -3,17 +3,26 @@
 [![pub package](https://img.shields.io/pub/v/math_graph.svg)](https://pub.dev/packages/math_graph)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/chhamed/math_graph/blob/main/LICENSE)
 
-Interactive math graphs for Flutter. Plot functions from plain-text formulas like `"x^2 - 4"`, shade areas, mark points, draw vectors and number lines, and let users pan and zoom.
+Interactive math graphs for Flutter. Plot functions from plain-text formulas like `"x² − 4"`, draw tangents, Riemann sums, polar and parametric curves, vectors and number lines, and let users pan, zoom and trace values.
 
 Made for education apps, calculators and anything that needs to show **math**, not just data.
 
-| 🖥️ Web: type, slide, zoom, pan | 📱 Android: pinch to zoom |
+| Web: type, slide, zoom, pan | Android: pinch to zoom |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/web_playground.gif" alt="Web demo: changing a and b with sliders, typing a new formula, zooming with the mouse wheel, panning and double-clicking to reset" width="460"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/android_playground.gif" alt="Android demo: sliders, typing a formula, pinch to zoom, pan and double tap to reset" width="260"> |
 | **Web: every example, light and dark** | **Android: every example, light and dark** |
 | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/web_gallery.gif" alt="Scrolling through all examples on web, then switching to dark mode" width="460"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/android_gallery.gif" alt="Scrolling through all examples on Android, then switching to dark mode" width="260"> |
 
-| Asymptotes | Area under a curve | Circles stay round |
+<p align="center">
+  <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/web_calculus.gif" alt="Moving a tangent line, tracing values with the mouse, changing the number of Riemann strips and tapping to place points" width="460">
+  <br>
+  <em>Tangent lines, tracing, Riemann sums and tap to place points</em>
+</p>
+
+| Tangent line and trace | Riemann sums | Polar and parametric |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/screenshots/tangent.png" alt="Tangent to x cubed minus 3x, with the trace box showing x and y" width="260"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/screenshots/riemann_sums.png" alt="Twelve midpoint rectangles under a parabola" width="260"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/screenshots/polar_parametric.png" alt="An ellipse drawn parametrically and a three-petal rose drawn in polar coordinates" width="260"> |
+| **Asymptotes** | **Area under a curve** | **Circles stay round** |
 | :---: | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/screenshots/asymptotes.png" alt="Graph of 2 + 1/(x - 1) with dashed asymptotes" width="260"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/screenshots/area.png" alt="Shaded area under y = x squared from 0 to 2" width="260"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/screenshots/circle.png" alt="A circle of radius 3 drawn with equal scale" width="260"> |
 | **Vectors** | **Statistics** | **Number lines** |
@@ -21,15 +30,18 @@ Made for education apps, calculators and anything that needs to show **math**, n
 
 ## Features
 
-- ✍️ **Formulas as text**: `"2x^2 - 3x + 1"`, `"sqrt(9 - x^2)"`, `"a sin(b x)"`, with implicit multiplication, parameters and 20 functions. Or pass a Dart function.
-- 📉 **Correct math rendering**: curves break at asymptotes (`1/x` never draws a false vertical line) and reach the exact edge of their domain.
-- 🖐️ **Pan and zoom**: drag, pinch, mouse wheel and trackpad, with zoom limits and double tap to reset. A controller lets you drive the view from code.
-- 🧮 **Everything a lesson needs**: curves, points (filled or open), shaded areas (under or between curves), polygons, vectors, guide lines, bars and custom axis labels like π/2.
-- ⭕ **Equal scale** so circles stay circles.
-- 📏 **Number lines** with intervals, open and closed endpoints, and rays.
-- 🌗 **Light and dark mode** out of the box, with every color customizable.
-- ♿ **Accessible**: each graph describes itself to screen readers.
-- 📦 **Zero dependencies**, no WebView and no Material dependency: pure Flutter painting on Android, iOS, web, macOS, Windows and Linux.
+- **Formulas as text**: `"2x^2 - 3x + 1"`, `"√(9 − x²)"`, `"a sin(b x)"`, with implicit multiplication, parameters, 20 functions and textbook symbols (π, θ, √, ², ×, −). Or pass a Dart function.
+- **Correct math rendering**: curves break at asymptotes (`1/x` never draws a false vertical line) and reach the exact edge of their domain.
+- **Calculus**: tangent lines with their slope, and Riemann sums (left, right, midpoint, trapezoid) with their value.
+- **Polar and parametric curves**: `PolarPlot('2sin(3θ)')`, `ParametricPlot('3cos(t)', '2sin(t)')`.
+- **Pan, zoom and trace**: drag, pinch, mouse wheel and trackpad, with zoom limits and double tap to reset. Hover (or long-press) to read the value of every curve. A controller drives the view from code.
+- **Tap to place**: `onTap` gives you the graph coordinates of a tap, so students can place points.
+- **Everything a lesson needs**: curves, points (filled or open), shaded areas (under or between curves), polygons, vectors, guide lines, bars, free text and custom axis labels like π/2.
+- **Equal scale** so circles stay circles.
+- **Number lines** with intervals, open and closed endpoints, and rays.
+- **Light and dark mode** out of the box, with every color customizable.
+- **Accessible**: each graph describes itself to screen readers.
+- **Zero dependencies**, no WebView and no Material dependency: pure Flutter painting on Android, iOS, web, macOS, Windows and Linux.
 
 ## Installation
 
@@ -80,6 +92,62 @@ MathGraph(
     const GuideLine.vertical(1, label: 'x = 1'),
     const GuideLine.horizontal(2, label: 'y = 2'),
     FunctionPlot('2 + 1/(x - 1)'),
+  ],
+)
+```
+
+### Tangent lines
+
+```dart
+MathGraph(
+  viewport: const GraphViewport.symmetric(3, 4),
+  trace: true,
+  elements: [
+    FunctionPlot('x³ − 3x'),
+    TangentLine('x³ − 3x', at: a, label: 'P'),
+  ],
+)
+```
+
+`TangentLine(...).slope` gives the slope, for a caption such as `f′(a) = 3.75`.
+
+### Riemann sums
+
+```dart
+final sum = RiemannSum('x²/2 + 1', from: 0, to: 3, count: 12, rule: RiemannRule.midpoint);
+
+MathGraph(
+  viewport: const GraphViewport(xMin: -0.5, xMax: 3.5, yMin: -0.5, yMax: 6),
+  elements: [sum, FunctionPlot('x²/2 + 1')],
+  caption: 'Estimate: ${sum.value.toStringAsFixed(4)}',
+)
+```
+
+### Polar and parametric curves
+
+```dart
+MathGraph(
+  viewport: const GraphViewport.symmetric(3.5, 2.5),
+  equalScale: true,
+  elements: [
+    ParametricPlot('3cos(t)', '2sin(t)', label: 'ellipse'),
+    PolarPlot('2sin(3θ)', to: math.pi, label: 'rose'),
+  ],
+)
+```
+
+Parametric formulas use `t`, polar formulas use `θ` (or `theta`). Both run from 0 to 2π unless you set `from` and `to`.
+
+### Tracing and tapping
+
+```dart
+MathGraph(
+  viewport: const GraphViewport.symmetric(5),
+  trace: true,                              // hover or long-press to read values
+  onTap: (point) => setState(() => points.add(point)),
+  elements: [
+    FunctionPlot('x^2 - 4'),
+    for (final p in points) PointMarker(p),
   ],
 )
 ```
@@ -165,6 +233,7 @@ A complete app with all of these is in the [`example`](https://github.com/chhame
 | `2.5`, `3e-4` | numbers |
 | `pi`, `e` | constants |
 | `+ - * / ^` | operators; `^` is right-associative, and `-x^2` means `-(x^2)` |
+| `π` `θ` `√` `²` `³` `×` `·` `÷` `−` | textbook symbols: `"√(9 − x²)"` is `"sqrt(9 - x^2)"` |
 | `2x`, `3(x + 1)`, `(x + 1)(x - 1)` | implicit multiplication |
 | `sqrt` `cbrt` `abs` `exp` `ln` `log` `log2` | roots, absolute value, logarithms (`log` is base 10) |
 | `sin` `cos` `tan` `asin` `acos` `atan` | trigonometry, in radians |
@@ -179,6 +248,9 @@ final f = MathExpression.parse('2x^2 - 3x + 1');
 f(2); // 3.0
 
 MathExpression.tryParse('2 +'); // null instead of an exception
+
+MathExpression.parse('2t + 1', variable: 't'); // another variable name
+f.derivative(2); // 5.0, the slope at x = 2
 ```
 
 ## Elements
@@ -193,6 +265,11 @@ MathExpression.tryParse('2 +'); // null instead of an exception
 | `PolygonArea` | a filled polygon |
 | `VectorArrow` / `.fromOrigin` | an arrow with an optional label |
 | `BarMark` | a bar from zero, for histograms and distributions |
+| `ParametricPlot` / `.fn` | the curve (x(t), y(t)) |
+| `PolarPlot` / `.fn` | the polar curve r = f(θ) |
+| `TangentLine` / `.fn` | the tangent to y = f(x) at a point, with the point of contact |
+| `RiemannSum` / `.fn` | left, right, midpoint or trapezoid strips under a curve |
+| `GraphText` | text anywhere on the graph |
 
 ## Styling
 

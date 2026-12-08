@@ -121,4 +121,54 @@ void main() {
   test('keeps its source', () {
     expect(MathExpression.parse('x^2').toString(), 'x^2');
   });
+
+  group('symbols', () {
+    double eval(String source, double x) => MathExpression.parse(source)(x);
+
+    test('superscripts, Unicode minus and times', () {
+      expect(eval('x² − 4', 3), 5);
+      expect(eval('2x³', 2), 16);
+      expect(eval('3 × 4 · x ÷ 2', 1), 6);
+    });
+
+    test('π and √', () {
+      expect(eval('π', 0), closeTo(3.14159265, 1e-8));
+      expect(eval('√(9 − x²)', 0), 3);
+      expect(eval('√x', 16), 4);
+      expect(eval('2√x', 9), 6);
+    });
+  });
+
+  group('variable', () {
+    test('another name replaces x', () {
+      final f = MathExpression.parse('2t + 1', variable: 't');
+      expect(f(3), 7);
+      expect(f.variable, 't');
+      expect(() => MathExpression.parse('x', variable: 't'),
+          throwsFormatException);
+    });
+
+    test('θ is theta', () {
+      final r = MathExpression.parse('1 + cos(θ)', variable: 'theta');
+      expect(r(0), 2);
+      expect(MathExpression.parse('2theta', variable: 'theta')(1), 2);
+    });
+
+    test('rejects invalid names and clashes', () {
+      expect(() => MathExpression.parse('1', variable: 'sin'),
+          throwsArgumentError);
+      expect(
+          () => MathExpression.parse('1', variable: 'T'), throwsArgumentError);
+      expect(
+        () => MathExpression.parse('t', variable: 't', parameters: {'t': 1}),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  test('derivative', () {
+    final f = MathExpression.parse('x^3');
+    expect(f.derivative(2), closeTo(12, 1e-4));
+    expect(MathExpression.parse('sqrt(x)').derivative(-1), isNaN);
+  });
 }

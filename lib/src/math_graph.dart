@@ -38,6 +38,8 @@ class MathGraph extends StatefulWidget {
     this.yTicks = const [],
     this.equalScale = false,
     this.interactive = false,
+    this.trace = false,
+    this.onTap,
     this.doubleTapToReset = true,
     this.minZoom = 0.05,
     this.maxZoom = 100,
@@ -89,6 +91,15 @@ class MathGraph extends StatefulWidget {
   /// wheel or with a trackpad.
   final bool interactive;
 
+  /// Shows the value of every function plot under the pointer: while a
+  /// mouse hovers over the graph, or while a finger long-presses and
+  /// drags on it.
+  final bool trace;
+
+  /// Called with the graph coordinates of the point the user taps, for
+  /// example to let a student place a point.
+  final ValueChanged<Offset>? onTap;
+
   /// When [interactive], a double tap returns to the initial view.
   final bool doubleTapToReset;
 
@@ -124,19 +135,20 @@ class _MathGraphState extends State<MathGraph> {
   Rect _plot = Rect.zero;
   GraphViewport? _gestureStart;
   Offset _gestureFocal = Offset.zero;
+  final _traceX = ValueNotifier<double?>(null);
 
   MathGraphController get _controller =>
       widget.controller ??
       (_internalController ??= MathGraphController(widget.viewport!));
 
   @override
-  void didUpdateWidget(MathGraph old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(MathGraph oldWidget) {
+    super.didUpdateWidget(oldWidget);
     final internal = _internalController;
     if (widget.controller == null &&
         internal != null &&
         widget.viewport != null &&
-        widget.viewport != old.viewport) {
+        widget.viewport != oldWidget.viewport) {
       internal
         ..initialViewport = widget.viewport!
         ..value = widget.viewport!;
@@ -146,6 +158,7 @@ class _MathGraphState extends State<MathGraph> {
   @override
   void dispose() {
     _internalController?.dispose();
+    _traceX.dispose();
     super.dispose();
   }
 
@@ -169,7 +182,14 @@ class _MathGraphState extends State<MathGraph> {
     _controller.value = v.zoom(f, focusX: focus.x, focusY: focus.y);
   }
 
+  void _traceAt(Offset local) {
+    if (_plot.isEmpty) return;
+    _traceX.value =
+        _plot.contains(local) ? _toGraph(local, _controller.value).x : null;
+  }
+
   void _onScaleStart(ScaleStartDetails details) {
+    _traceX.value = null;
     _gestureStart = _controller.value;
     _gestureFocal = details.localFocalPoint;
   }
@@ -213,8 +233,16 @@ class _MathGraphState extends State<MathGraph> {
           '${widget.yLabel} from ${f(v.yMin)} to ${f(v.yMax)}',
       for (final e in widget.elements)
         if (switch (e) {
-          FunctionPlot(:final description, :final label) =>
+          FunctionPlot(:final description, :final label) ||
+          ParametricPlot(:final description, :final label) ||
+          PolarPlot(:final description, :final label) =>
             description ?? label ?? 'a curve',
+          TangentLine(:final at, :final slope) => slope.isFinite
+              ? 'tangent at x = ${f(at)} with slope ${f(slope)}'
+              : null,
+          RiemannSum(:final count, :final from, :final to) =>
+            '$count strips from x = ${f(from)} to ${f(to)}',
+          GraphText(:final text) => text,
           PolylinePlot(:final label, :final points) =>
             label ?? 'line through ${points.length} points',
           PointMarker(:final label, :final position) =>
@@ -242,12 +270,16 @@ class _MathGraphState extends State<MathGraph> {
       widget.elements,
       style.palette,
       guideColor: style.guideColor,
+      textColor: style.axisColor,
     );
     final legend = [
       for (final (i, e) in widget.elements.indexed)
         if (switch (e) {
-          FunctionPlot(:final label?, :final dashed) => (label, dashed),
-          PolylinePlot(:final label?, :final dashed) => (label, dashed),
+          FunctionPlot(:final label?, :final dashed) ||
+          ParametricPlot(:final label?, :final dashed) ||
+          PolarPlot(:final label?, :final dashed) ||
+          PolylinePlot(:final label?, :final dashed) =>
+            (label, dashed),
           _ => null,
         }
             case (final String label, final bool dashed))
@@ -266,7 +298,7 @@ class _MathGraphState extends State<MathGraph> {
           ),
           child: Padding(
             padding: style.padding,
-            child: LayoutBuilder(builder: _buildPlot(style)),
+            child: LayoutBuilder(builder: _buildPlot(style, colors)),
           ),
         ),
         if (widget.showLegend && legend.isNotEmpty) ...[
@@ -301,6 +333,7 @@ class _MathGraphState extends State<MathGraph> {
 
   Widget Function(BuildContext, BoxConstraints) _buildPlot(
     ResolvedGraphStyle style,
+    List<Color> colors,
   ) =>
       (context, constraints) {
         final width =
@@ -325,15 +358,27 @@ class _MathGraphState extends State<MathGraph> {
         );
         _plot = graphInsets.deflateRect(Offset.zero & size);
 
-        Widget graph = ValueListenableBuilder<GraphViewport>(
-          valueListenable: _controller,
-          builder: (context, viewport, _) => Semantics(
-            label: widget.semanticLabel ?? _describe(viewport),
+        final traced = [
+          for (final (i, e) in widget.elements.indexed)
+            if (e is FunctionPlot) (plot: e, color: colors[i]),
+        ];
+        Widget graph = ListenableBuilder(
+          listenable: Listenable.merge([_controller, _traceX]),
+          builder: (context, _) => Semantics(
+            label: widget.semanticLabel ?? _describe(_controller.value),
             image: true,
             child: CustomPaint(
               size: size,
+              foregroundPainter: widget.trace && _traceX.value != null
+                  ? TracePainter(
+                      viewport: _controller.value,
+                      x: _traceX.value!,
+                      plots: traced,
+                      style: style,
+                    )
+                  : null,
               painter: GraphPainter(
-                viewport: viewport,
+                viewport: _controller.value,
                 elements: widget.elements,
                 style: style,
                 xLabel: widget.xLabel,
@@ -346,19 +391,45 @@ class _MathGraphState extends State<MathGraph> {
             ),
           ),
         );
-        if (widget.interactive) {
+        final onTap = widget.onTap;
+        final interactive = widget.interactive;
+        if (interactive || widget.trace || onTap != null) {
+          graph = GestureDetector(
+            onScaleStart: interactive ? _onScaleStart : null,
+            onScaleUpdate: interactive ? _onScaleUpdate : null,
+            onScaleEnd: interactive ? (_) => _gestureStart = null : null,
+            onDoubleTap: interactive && widget.doubleTapToReset
+                ? _controller.reset
+                : null,
+            onTapUp: onTap == null
+                ? null
+                : (details) {
+                    final p =
+                        _toGraph(details.localPosition, _controller.value);
+                    onTap(Offset(p.x, p.y));
+                  },
+            onLongPressStart: widget.trace
+                ? (details) => _traceAt(details.localPosition)
+                : null,
+            onLongPressMoveUpdate: widget.trace
+                ? (details) => _traceAt(details.localPosition)
+                : null,
+            onLongPressEnd: widget.trace ? (_) => _traceX.value = null : null,
+            child: graph,
+          );
+          if (interactive) {
+            graph = Listener(onPointerSignal: _onPointerSignal, child: graph);
+          }
           graph = MouseRegion(
-            cursor: SystemMouseCursors.grab,
-            child: Listener(
-              onPointerSignal: _onPointerSignal,
-              child: GestureDetector(
-                onScaleStart: _onScaleStart,
-                onScaleUpdate: _onScaleUpdate,
-                onScaleEnd: (_) => _gestureStart = null,
-                onDoubleTap: widget.doubleTapToReset ? _controller.reset : null,
-                child: graph,
-              ),
-            ),
+            cursor: interactive
+                ? SystemMouseCursors.grab
+                : (onTap != null
+                    ? SystemMouseCursors.precise
+                    : MouseCursor.defer),
+            onHover:
+                widget.trace ? (event) => _traceAt(event.localPosition) : null,
+            onExit: widget.trace ? (_) => _traceX.value = null : null,
+            child: graph,
           );
         }
         return Center(child: graph);

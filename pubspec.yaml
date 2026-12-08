@@ -1,6 +1,6 @@
 name: math_graph
-description: Interactive math graphs for Flutter. Plot functions from formulas like "x^2 - 4", shade areas, mark points and vectors, pan and zoom, plus number lines.
-version: 0.1.0
+description: Interactive math graphs for Flutter. Plot formulas like "x^2 - 4", tangents, Riemann sums, polar and parametric curves, vectors and number lines, with pan, zoom and trace.
+version: 0.2.0
 homepage: https://github.com/chhamed/math_graph
 repository: https://github.com/chhamed/math_graph
 issue_tracker: https://github.com/chhamed/math_graph/issues
@@ -30,6 +30,12 @@ flutter:
 screenshots:
   - description: Playground with a formula, parameter sliders and an interactive graph
     path: screenshots/playground.png
+  - description: Tangent line to a cubic, with the trace box showing x and y
+    path: screenshots/tangent.png
+  - description: Riemann sum with twelve midpoint rectangles under a parabola
+    path: screenshots/riemann_sums.png
+  - description: A parametric ellipse and a polar rose
+    path: screenshots/polar_parametric.png
   - description: Asymptotes of a rational function
     path: screenshots/asymptotes.png
   - description: Area under a curve

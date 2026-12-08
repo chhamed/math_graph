@@ -1,3 +1,15 @@
+## 0.2.0
+
+* `TangentLine`: the tangent to a curve at a point, with its `slope`.
+* `RiemannSum`: left, right, midpoint and trapezoid strips under a curve, with their `value`.
+* `ParametricPlot` and `PolarPlot` for curves such as ellipses, cycloids, cardioids and roses.
+* `GraphText` places text anywhere on the graph.
+* `MathGraph.trace`: hover with a mouse, or long-press on a touch screen, to read the value of every function plot.
+* `MathGraph.onTap` reports the graph coordinates of a tap.
+* Formulas accept textbook symbols: `π`, `θ`, `√`, `²`, `³`, `×`, `·`, `÷` and `−`, so `"√(9 − x²)"` works.
+* `MathExpression.parse` takes a `variable` name, and `MathExpression.derivative` gives the slope at a point.
+* New examples and a demo of the calculus features.
+
 ## 0.1.0
 
 * Initial release.

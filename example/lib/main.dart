@@ -51,18 +51,24 @@ class _ExampleAppState extends State<ExampleApp> {
               children: const [
                 _Section(
                     'Playground',
-                    'Type a formula, drag the sliders, '
-                        'then pan and zoom the graph.',
+                    'Type a formula, drag the sliders, then pan and zoom. '
+                        'Hover (or long-press) to read values.',
                     Playground()),
+                _Section('Tangent line', 'Move the point of contact',
+                    TangentExample()),
+                _Section('Riemann sums', 'More strips, better estimate',
+                    RiemannExample()),
                 _Section('Area under a curve', null, AreaExample()),
                 _Section('Asymptotes', null, AsymptoteExample()),
                 _Section(
                     'Circles stay round', 'equalScale: true', CircleExample()),
+                _Section('Polar and parametric curves', null, CurvesExample()),
                 _Section('Vectors', null, VectorExample()),
                 _Section('Trigonometry', 'Custom π ticks', TrigExample()),
                 _Section('Statistics', 'Bars with a density curve',
                     StatisticsExample()),
                 _Section('Number lines', null, NumberLineExample()),
+                _Section('Tap to place points', null, TapExample()),
               ],
             ),
           ),
@@ -133,7 +139,7 @@ class _PlaygroundState extends State<Playground> {
             labelText: 'y =',
             border: const OutlineInputBorder(),
             errorText: valid ? null : 'Not a valid formula',
-            helperText: 'Use x, a, b, pi, e, sqrt, sin, ln, abs, ^ …',
+            helperText: 'Use x, a, b, π, √, ², sin, ln, abs, ^ …',
           ),
         ),
         _slider('a', _a, (v) => setState(() => _a = v)),
@@ -141,6 +147,7 @@ class _PlaygroundState extends State<Playground> {
         MathGraph(
           controller: _controller,
           interactive: true,
+          trace: true,
           elements: [
             if (valid)
               FunctionPlot(
@@ -174,6 +181,99 @@ class _PlaygroundState extends State<Playground> {
       );
 }
 
+class TangentExample extends StatefulWidget {
+  const TangentExample({super.key});
+
+  @override
+  State<TangentExample> createState() => _TangentExampleState();
+}
+
+class _TangentExampleState extends State<TangentExample> {
+  double _a = -1.5;
+
+  @override
+  Widget build(BuildContext context) {
+    final tangent = TangentLine('x³ − 3x', at: _a);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MathGraph(
+          viewport: const GraphViewport.symmetric(3, 4),
+          trace: true,
+          elements: [
+            FunctionPlot('x³ − 3x', label: 'f(x) = x³ − 3x'),
+            tangent,
+          ],
+          caption: 'f′(${_a.toStringAsFixed(2)}) = '
+              '${tangent.slope.toStringAsFixed(2)}',
+        ),
+        Slider(
+          value: _a,
+          min: -2.5,
+          max: 2.5,
+          onChanged: (v) => setState(() => _a = v),
+        ),
+      ],
+    );
+  }
+}
+
+class RiemannExample extends StatefulWidget {
+  const RiemannExample({super.key});
+
+  @override
+  State<RiemannExample> createState() => _RiemannExampleState();
+}
+
+class _RiemannExampleState extends State<RiemannExample> {
+  double _count = 4;
+  var _rule = RiemannRule.left;
+
+  @override
+  Widget build(BuildContext context) {
+    final sum = RiemannSum(
+      'x²/2 + 1',
+      from: 0,
+      to: 3,
+      count: _count.round(),
+      rule: _rule,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<RiemannRule>(
+          segments: [
+            for (final rule in RiemannRule.values)
+              ButtonSegment(value: rule, label: Text(rule.name)),
+          ],
+          selected: {_rule},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() => _rule = s.first),
+        ),
+        const SizedBox(height: 12),
+        MathGraph(
+          viewport:
+              const GraphViewport(xMin: -0.5, xMax: 3.5, yMin: -0.5, yMax: 6),
+          elements: [
+            sum,
+            FunctionPlot('x²/2 + 1', label: 'y = x²/2 + 1'),
+          ],
+          caption: '${_count.round()} strips: '
+              '${sum.value.toStringAsFixed(4)}   exact area: 7.5',
+        ),
+        Slider(
+          value: _count,
+          min: 1,
+          max: 40,
+          divisions: 39,
+          label: '${_count.round()}',
+          onChanged: (v) => setState(() => _count = v),
+        ),
+      ],
+    );
+  }
+}
+
 class AreaExample extends StatelessWidget {
   const AreaExample({super.key});
 
@@ -184,6 +284,7 @@ class AreaExample extends StatelessWidget {
           ShadedArea('x^2', from: 0, to: 2),
           FunctionPlot('x^2', label: 'y = x²'),
           const PointMarker(Offset(2, 4), label: '(2, 4)'),
+          const GraphText(Offset(1.45, 0.8), 'A = 8/3'),
         ],
         caption: 'The shaded area is ∫₀² x² dx = 8/3.',
       );
@@ -221,6 +322,21 @@ class CircleExample extends StatelessWidget {
       ],
     );
   }
+}
+
+class CurvesExample extends StatelessWidget {
+  const CurvesExample({super.key});
+
+  @override
+  Widget build(BuildContext context) => MathGraph(
+        viewport: const GraphViewport.symmetric(3.5, 2.5),
+        equalScale: true,
+        elements: [
+          ParametricPlot('3cos(t)', '2sin(t)',
+              label: 'x = 3 cos t, y = 2 sin t'),
+          PolarPlot('2sin(3θ)', from: 0, to: math.pi, label: 'r = 2 sin 3θ'),
+        ],
+      );
 }
 
 class VectorExample extends StatelessWidget {
@@ -329,6 +445,47 @@ class NumberLineExample extends StatelessWidget {
               NumberLineInterval.above(2, label: 'x ≥ 2'),
             ],
             points: [NumberLinePoint(0, label: '0')],
+          ),
+        ],
+      );
+}
+
+class TapExample extends StatefulWidget {
+  const TapExample({super.key});
+
+  @override
+  State<TapExample> createState() => _TapExampleState();
+}
+
+class _TapExampleState extends State<TapExample> {
+  final _points = <Offset>[];
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MathGraph(
+            viewport: const GraphViewport.symmetric(5),
+            onTap: (p) => setState(() => _points.add(
+                  Offset(p.dx.roundToDouble(), p.dy.roundToDouble()),
+                )),
+            elements: [
+              if (_points.length >= 3) PolygonArea(_points),
+              for (final (i, p) in _points.indexed)
+                PointMarker(p, label: String.fromCharCode(65 + i % 26)),
+            ],
+            caption: _points.isEmpty
+                ? 'Tap the graph: points snap to whole numbers.'
+                : _points
+                    .map((p) => '(${p.dx.round()}, ${p.dy.round()})')
+                    .join('  '),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _points.isEmpty ? null : () => setState(_points.clear),
+              child: const Text('Clear'),
+            ),
           ),
         ],
       );

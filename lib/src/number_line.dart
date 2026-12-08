@@ -216,7 +216,6 @@ class NumberLinePainter extends CustomPainter {
       axis,
     );
 
-    // Ticks, labelled unless they would crowd.
     final s = span / step <= length / 6
         ? step
         : niceStep(span, targetCount: length / 40);

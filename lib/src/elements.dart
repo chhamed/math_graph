@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 
 import 'expression.dart';
@@ -88,6 +90,299 @@ class FunctionPlot extends GraphElement {
 
   /// Restricts the curve to x ≤ [to].
   final double? to;
+}
+
+/// A curve traced by a point (x(t), y(t)) as t goes from [from] to [to].
+///
+/// ```dart
+/// ParametricPlot('3cos(t)', '2sin(t)', label: 'ellipse')
+/// ParametricPlot('t - sin(t)', '1 - cos(t)', from: 0, to: 4 * pi)
+/// ```
+class ParametricPlot extends GraphElement {
+  /// Plots two formulas of `t`, in the syntax of [MathExpression].
+  ///
+  /// Throws a [FormatException] when a formula is not valid.
+  ParametricPlot(
+    String x,
+    String y, {
+    Map<String, num> parameters = const {},
+    this.from = 0,
+    this.to = 2 * math.pi,
+    this.label,
+    this.color,
+    this.dashed = false,
+    this.strokeWidth,
+  })  : x = MathExpression.parse(x, parameters: parameters, variable: 't').call,
+        y = MathExpression.parse(y, parameters: parameters, variable: 't').call,
+        description = 'x = $x, y = $y';
+
+  /// Plots two Dart functions of t.
+  const ParametricPlot.fn(
+    this.x,
+    this.y, {
+    this.from = 0,
+    this.to = 2 * math.pi,
+    this.description,
+    this.label,
+    this.color,
+    this.dashed = false,
+    this.strokeWidth,
+  });
+
+  final double Function(double t) x;
+  final double Function(double t) y;
+
+  /// The first value of t; 0 by default.
+  final double from;
+
+  /// The last value of t; 2π by default.
+  final double to;
+
+  /// A text description of the curve, read by screen readers.
+  final String? description;
+
+  /// Shown in the legend under the graph.
+  final String? label;
+
+  /// The curve's color; by default the next color of the palette.
+  final Color? color;
+  final bool dashed;
+  final double? strokeWidth;
+}
+
+/// A polar curve r = f(θ) as θ goes from [from] to [to].
+///
+/// ```dart
+/// PolarPlot('1 + cos(θ)', label: 'cardioid')
+/// PolarPlot('2sin(3θ)', label: 'rose')
+/// ```
+class PolarPlot extends GraphElement {
+  /// Plots a formula of `theta` (or `θ`), in the syntax of
+  /// [MathExpression].
+  ///
+  /// Throws a [FormatException] when [expression] is not valid.
+  PolarPlot(
+    String expression, {
+    Map<String, num> parameters = const {},
+    this.from = 0,
+    this.to = 2 * math.pi,
+    this.label,
+    this.color,
+    this.dashed = false,
+    this.strokeWidth,
+  })  : radius = MathExpression.parse(
+          expression,
+          parameters: parameters,
+          variable: 'theta',
+        ).call,
+        description = 'r = $expression';
+
+  /// Plots a Dart function of θ.
+  const PolarPlot.fn(
+    this.radius, {
+    this.from = 0,
+    this.to = 2 * math.pi,
+    this.description,
+    this.label,
+    this.color,
+    this.dashed = false,
+    this.strokeWidth,
+  });
+
+  /// The distance from the origin at angle θ, in radians.
+  final double Function(double theta) radius;
+
+  /// The first angle; 0 by default.
+  final double from;
+
+  /// The last angle; 2π by default.
+  final double to;
+
+  /// A text description of the curve, read by screen readers.
+  final String? description;
+
+  /// Shown in the legend under the graph.
+  final String? label;
+
+  /// The curve's color; by default the next color of the palette.
+  final Color? color;
+  final bool dashed;
+  final double? strokeWidth;
+}
+
+/// The tangent to y = f(x) at x = [at], drawn across the view, with the
+/// point of contact.
+///
+/// ```dart
+/// FunctionPlot('x^2'),
+/// TangentLine('x^2', at: 1, label: 'slope 2'),
+/// ```
+///
+/// The slope is estimated numerically; nothing is drawn where the function
+/// has no finite derivative.
+class TangentLine extends GraphElement {
+  /// The tangent to a formula in the syntax of [MathExpression].
+  ///
+  /// Throws a [FormatException] when [expression] is not valid.
+  TangentLine(
+    String expression, {
+    required this.at,
+    Map<String, num> parameters = const {},
+    this.label,
+    this.color,
+    this.dashed = false,
+    this.showPoint = true,
+  }) : function = MathExpression.parse(expression, parameters: parameters).call;
+
+  /// The tangent to a Dart function.
+  const TangentLine.fn(
+    this.function, {
+    required this.at,
+    this.label,
+    this.color,
+    this.dashed = false,
+    this.showPoint = true,
+  });
+
+  final double Function(double x) function;
+
+  /// Where the tangent touches the curve.
+  final double at;
+
+  /// Text drawn beside the point of contact, such as "slope 2".
+  final String? label;
+
+  /// By default the next color of the palette.
+  final Color? color;
+  final bool dashed;
+
+  /// Marks the point of contact.
+  final bool showPoint;
+
+  /// The point of contact (at, f(at)).
+  Offset get point => Offset(at, function(at));
+
+  /// The slope of the tangent: NaN where the function has no finite
+  /// derivative.
+  double get slope => numericDerivative(function, at);
+}
+
+/// How a [RiemannSum] picks the height of each strip.
+enum RiemannRule {
+  /// The value at the left end of each strip.
+  left,
+
+  /// The value at the right end of each strip.
+  right,
+
+  /// The value in the middle of each strip.
+  midpoint,
+
+  /// Trapezoids joining the values at both ends.
+  trapezoid,
+}
+
+/// Rectangles (or trapezoids) that approximate the area under y = f(x)
+/// over [from]–[to] with [count] strips.
+///
+/// ```dart
+/// final sum = RiemannSum('x^2', from: 0, to: 2, count: 8);
+/// MathGraph(
+///   elements: [sum, FunctionPlot('x^2')],
+///   caption: 'Sum = ${sum.value.toStringAsFixed(3)}',
+///   ...
+/// )
+/// ```
+class RiemannSum extends GraphElement {
+  /// Strips under a formula in the syntax of [MathExpression].
+  ///
+  /// Throws a [FormatException] when [expression] is not valid.
+  RiemannSum(
+    String expression, {
+    required this.from,
+    required this.to,
+    this.count = 8,
+    this.rule = RiemannRule.left,
+    Map<String, num> parameters = const {},
+    this.color,
+    this.opacity = 0.25,
+  })  : assert(count > 0),
+        function =
+            MathExpression.parse(expression, parameters: parameters).call;
+
+  /// Strips under a Dart function.
+  const RiemannSum.fn(
+    this.function, {
+    required this.from,
+    required this.to,
+    this.count = 8,
+    this.rule = RiemannRule.left,
+    this.color,
+    this.opacity = 0.25,
+  }) : assert(count > 0);
+
+  final double Function(double x) function;
+  final double from;
+  final double to;
+
+  /// The number of strips.
+  final int count;
+  final RiemannRule rule;
+
+  /// By default the first color of the palette.
+  final Color? color;
+  final double opacity;
+
+  /// The width of each strip.
+  double get stripWidth => (to - from) / count;
+
+  /// The heights at both ends of strip [i], following [rule]. Left and
+  /// right rules give the same height twice.
+  (double, double) heights(int i) {
+    final a = from + i * stripWidth;
+    final b = a + stripWidth;
+    return switch (rule) {
+      RiemannRule.left => (function(a), function(a)),
+      RiemannRule.right => (function(b), function(b)),
+      RiemannRule.midpoint => (function((a + b) / 2), function((a + b) / 2)),
+      RiemannRule.trapezoid => (function(a), function(b)),
+    };
+  }
+
+  /// The approximate area: the sum of the signed areas of the strips. NaN
+  /// when the function is undefined at a sample point.
+  double get value {
+    var total = 0.0;
+    for (var i = 0; i < count; i++) {
+      final (l, r) = heights(i);
+      total += (l + r) / 2 * stripWidth;
+    }
+    return total;
+  }
+}
+
+/// Text placed anywhere on the graph, such as a region name or a formula.
+class GraphText extends GraphElement {
+  const GraphText(
+    this.position,
+    this.text, {
+    this.color,
+    this.style,
+    this.labelPosition = LabelPosition.center,
+  });
+
+  /// The anchor, in graph units.
+  final Offset position;
+  final String text;
+
+  /// By default the axis color.
+  final Color? color;
+
+  /// Merged over the graph's label style.
+  final TextStyle? style;
+
+  /// Where the text sits around [position]; centered on it by default.
+  final LabelPosition labelPosition;
 }
 
 /// Straight segments through [points]: measured data or a piecewise-linear

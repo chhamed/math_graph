@@ -1,18 +1,20 @@
 import 'dart:math' as math;
 
-/// A real function of one variable `x`, parsed from a plain-text formula.
+/// A real function of one variable, `x` by default, parsed from a
+/// plain-text formula.
 ///
 /// ```dart
 /// final f = MathExpression.parse('2x^2 - 3x + 1');
 /// f(2); // 3.0
 ///
 /// final g = MathExpression.parse('a*sin(k x)', parameters: {'a': 2, 'k': 3});
+/// final r = MathExpression.parse('1 + cos(θ)', variable: 'theta');
 /// ```
 ///
 /// Syntax:
 ///
 /// * numbers, also in scientific notation (`3.08e-30`);
-/// * the variable `x` and the constants `pi` and `e`;
+/// * the [variable] and the constants `pi` and `e`;
 /// * `+ - * / ^`, where `^` binds tighter than unary minus (`-x^2` is
 ///   `-(x^2)`) and is right-associative (`2^3^2` is `2^9`);
 /// * parentheses and implicit multiplication: `2x`, `3(x + 1)`,
@@ -20,42 +22,64 @@ import 'dart:math' as math;
 /// * the functions `sqrt`, `cbrt`, `abs`, `exp`, `ln`, `log` (base 10),
 ///   `log2`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`,
 ///   `tanh`, `floor`, `ceil`, `round` and `sign`;
-/// * named [parameters] such as `a`, `k` or `v0`.
+/// * named parameters such as `a`, `k` or `v0`;
+/// * the symbols `π`, `θ` (the name `theta`), `√`, `×`, `·`, `÷`, `−` and
+///   the superscripts `²` and `³`, so `"x² − 4"` and `"√(9 − x²)"` work as
+///   they are written in a textbook.
 ///
 /// Evaluation follows real arithmetic: outside a function's domain the
 /// result is NaN (`sqrt(-1)`, `ln(-1)`) and division by zero gives an
 /// infinity, so check [double.isFinite] when it matters.
 class MathExpression {
-  MathExpression._(this.source, this._eval);
+  MathExpression._(this.source, this.variable, this._eval);
 
   /// Parses [source], replacing each name in [parameters] by its value.
+  ///
+  /// [variable] is the name of the input, such as `t` for a parametric
+  /// curve or `theta` for a polar one.
   ///
   /// Throws a [FormatException] that points at the problem when [source]
   /// is not a valid expression.
   factory MathExpression.parse(
     String source, {
     Map<String, num> parameters = const {},
+    String variable = 'x',
   }) {
+    if (!RegExp(r'^[a-z]+\d*$').hasMatch(variable) ||
+        _Parser._functions.containsKey(variable) ||
+        variable == 'pi' ||
+        variable == 'e') {
+      throw ArgumentError.value(variable, 'variable', 'Not a valid name');
+    }
     for (final name in parameters.keys) {
-      if (!isParameterName(name)) {
+      if (!isParameterName(name) || name == variable) {
         throw ArgumentError.value(
           name,
           'parameters',
           'Must be lowercase letters optionally followed by digits, and not '
-              'x, pi, e or a function name',
+              'the variable, pi, e or a function name',
         );
       }
     }
-    return MathExpression._(source, _Parser(source, parameters).parse());
+    return MathExpression._(
+      source,
+      variable,
+      _Parser(source, parameters, variable).parse(),
+    );
   }
 
   /// Like [MathExpression.parse], but returns null instead of throwing.
   static MathExpression? tryParse(
     String source, {
     Map<String, num> parameters = const {},
+    String variable = 'x',
   }) {
     try {
-      return MathExpression.parse(source, parameters: parameters);
+      return MathExpression.parse(
+        source,
+        parameters: parameters,
+        variable: variable,
+      );
     } on FormatException {
       return null;
     }
@@ -64,10 +88,17 @@ class MathExpression {
   /// The formula this expression was parsed from.
   final String source;
 
+  /// The name of the input.
+  final String variable;
+
   final double Function(double x) _eval;
 
-  /// The value of the expression at [x].
+  /// The value of the expression when the variable is [x].
   double call(double x) => _eval(x);
+
+  /// The slope of the expression at [x], estimated numerically: NaN where
+  /// it has no finite derivative.
+  double derivative(double x) => numericDerivative(_eval, x);
 
   /// Names that cannot be used as parameters: `x`, the constants and the
   /// functions.
@@ -87,6 +118,14 @@ class MathExpression {
   String toString() => source;
 }
 
+/// The slope of [f] at [x], from a central difference: NaN where [f] has
+/// no finite derivative.
+double numericDerivative(double Function(double x) f, double x) {
+  final h = 1e-5 * (x.abs() > 1 ? x.abs() : 1);
+  final slope = (f(x + h) - f(x - h)) / (2 * h);
+  return slope.isFinite ? slope : double.nan;
+}
+
 typedef _Eval = double Function(double x);
 
 enum _Kind { number, name, op, open, close, end }
@@ -101,10 +140,12 @@ class _Token {
 }
 
 class _Parser {
-  _Parser(this.source, this.parameters) : _tokens = _tokenize(source);
+  _Parser(this.source, this.parameters, this.variable)
+      : _tokens = _tokenize(source);
 
   final String source;
   final Map<String, num> parameters;
+  final String variable;
   final List<_Token> _tokens;
   var _index = 0;
 
@@ -155,6 +196,20 @@ class _Parser {
   static final _number = RegExp(r'(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?');
   static final _name = RegExp(r'[a-z]+\d*');
 
+  static const _symbols = {'π': 'pi', 'θ': 'theta', '√': '√'};
+  static const _operators = {
+    '+': '+',
+    '-': '-',
+    '−': '-',
+    '*': '*',
+    '×': '*',
+    '·': '*',
+    '/': '/',
+    '÷': '/',
+    '^': '^',
+  };
+  static const _superscripts = {'²': '2', '³': '3'};
+
   static List<_Token> _tokenize(String source) {
     final tokens = <_Token>[];
     var i = 0;
@@ -168,8 +223,16 @@ class _Parser {
       } else if (_name.matchAsPrefix(source, i) case final m?) {
         tokens.add(_Token(_Kind.name, m[0]!, i));
         i = m.end;
-      } else if ('+-*/^'.contains(c)) {
-        tokens.add(_Token(_Kind.op, c, i));
+      } else if (_symbols[c] case final name?) {
+        tokens.add(_Token(_Kind.name, name, i));
+        i++;
+      } else if (_operators[c] case final op?) {
+        tokens.add(_Token(_Kind.op, op, i));
+        i++;
+      } else if (_superscripts[c] case final power?) {
+        tokens
+          ..add(_Token(_Kind.op, '^', i))
+          ..add(_Token(_Kind.number, power, i, double.parse(power)));
         i++;
       } else if (c == '(') {
         tokens.add(_Token(_Kind.open, c, i));
@@ -276,9 +339,8 @@ class _Parser {
         _index++;
         return inner;
       case _Kind.name:
+        if (token.text == variable) return (x) => x;
         switch (token.text) {
-          case 'x':
-            return (x) => x;
           case 'pi':
             return (_) => math.pi;
           case 'e':
@@ -287,6 +349,10 @@ class _Parser {
         if (parameters[token.text] case final value?) {
           final v = value.toDouble();
           return (_) => v;
+        }
+        if (token.text == '√') {
+          final argument = _atom();
+          return (x) => math.sqrt(argument(x));
         }
         final function = _functions[token.text];
         if (function == null) {
