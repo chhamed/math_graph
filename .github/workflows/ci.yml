@@ -7,18 +7,26 @@ on:
 
 jobs:
   test:
+    name: Flutter ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        flutter: ["3.27.4", "stable"]
+        include:
+          - name: 3.27 (minimum)
+            version: "3.27.4"
+          - name: stable
+            version: ""
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ matrix.flutter == 'stable' && '' || matrix.flutter }}
           channel: stable
+          flutter-version: ${{ matrix.version }}
+      - run: flutter --version
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib test
-        if: matrix.flutter == 'stable'
+      - name: Check formatting
+        if: matrix.version == ''
+        run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
