@@ -7,6 +7,8 @@ Interactive math graphs for Flutter. Plot functions from plain-text formulas lik
 
 Made for education apps, calculators and anything that needs to show **math**, not just data.
 
+**[Try the live demo](https://chhamed.github.io/math_graph/)**: every example runs in your browser.
+
 | Web: type, slide, zoom, pan | Android: pinch to zoom |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/web_playground.gif" alt="Web demo: changing a and b with sliders, typing a new formula, zooming with the mouse wheel, panning and double-clicking to reset" width="460"> | <img src="https://raw.githubusercontent.com/chhamed/math_graph/main/doc/demo/android_playground.gif" alt="Android demo: sliders, typing a formula, pinch to zoom, pan and double tap to reset" width="260"> |

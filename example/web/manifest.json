@@ -1,11 +1,11 @@
 {
-    "name": "math_graph_example",
-    "short_name": "math_graph_example",
+    "name": "math_graph demo",
+    "short_name": "math_graph",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Live demo of math_graph, interactive math graphs for Flutter.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
